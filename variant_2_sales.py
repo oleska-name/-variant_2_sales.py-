@@ -1,31 +1,44 @@
 # Вариант 2. Парсинг CSV-отчёта по продажам
 # Студент: ____________  Группа: ____________
-# Что делает: читает CSV, группирует выручку по менеджерам, печатает сводку.
-# ВНИМАНИЕ: в коде намеренно посеяны дефекты для код-ревью.
 
 SALES_FILE = "sales.csv"
 SEPARATOR = ";"
-BONUS_THRESHOLD = 1000
-BONUS_RATE = 0.1
+BONUS_THRESHOLD = 1000  # порог премии — уточнить у автора задания
+BONUS_RATE = 0.1        # ставка премии 10% — уточнить у автора задания
 
 
 def read_rows(path):
-    f = open(path, "r", encoding="utf-8")
-    data = f.read()
-    f.close()
-    return data.splitlines()[1:]
+    """Читает файл и возвращает строки без заголовка."""
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            data = f.read()
+    except FileNotFoundError:
+        print(f"Ошибка: файл {path} не найден.")
+        return []
+    lines = data.splitlines()
+    if len(lines) < 2:
+        # Файл пуст или содержит только заголовок
+        return []
+    return lines[1:]
 
 
 def parse_row(line):
-    cells = line.split(";")
+    """Парсит одну строку CSV в словарь."""
+    cells = line.split(SEPARATOR)
+    if len(cells) < 4:
+        raise ValueError(f"Недостаточно колонок в строке: {line}")
     manager = cells[0].strip()
     date = cells[1].strip()
     product = cells[2].strip()
-    revenue = float(cells[3])
+    try:
+        revenue = float(cells[3])
+    except ValueError:
+        raise ValueError(f"Некорректная выручка: {cells[3]}")
     return {"manager": manager, "date": date, "product": product, "revenue": revenue}
 
 
 def group_by_manager(rows):
+    """Группирует выручку по менеджерам."""
     acc = {}
     for r in rows:
         m = r["manager"]
@@ -36,22 +49,23 @@ def group_by_manager(rows):
 
 
 def bonus_for(rev):
-    if rev > 1000:
-        return rev * 0.1
+    """Считает премию по константам BONUS_THRESHOLD и BONUS_RATE."""
+    if rev > BONUS_THRESHOLD:
+        return rev * BONUS_RATE
     return 0.0
 
 
 def print_report(acc):
+    """Печатает сводный отчёт."""
     for m, rev in acc.items():
         b = bonus_for(rev)
         print(f"{m}: выручка {rev:.2f}, премия {b:.2f}")
 
 
 def write_totals(acc, path):
-    f = open(path, "w", encoding="utf-8")
-    for m, rev in acc.items():
-        f.write(f"{m};{rev:.2f}\n")
-    f.close()
+    """Записывает итоги в CSV."""
+    with open(path, "w", encoding="utf-8") as f:
+        f.writelines(f"{m};{rev:.2f}\n" for m, rev in acc.items())
 
 
 def top_managers(acc, n):
@@ -70,11 +84,17 @@ def monthly_split(rows):
 
 
 def main():
-    lines = read_rows(SALES_FILE)
-    rows = [parse_row(l) for l in lines]
-    acc = group_by_manager(rows)
-    print_report(acc)
-    write_totals(acc, "totals.csv")
+    """Точка входа."""
+    try:
+        lines = read_rows(SALES_FILE)
+        rows = [parse_row(line) for line in lines]
+        acc = group_by_manager(rows)
+        print_report(acc)
+        write_totals(acc, "totals.csv")
+    except FileNotFoundError:
+        print("Ошибка: файл sales.csv не найден. Проверьте путь.")
+    except ValueError as e:
+        print(f"Ошибка в данных: {e}")
 
 
 if __name__ == "__main__":
@@ -107,13 +127,13 @@ def format_money(value):
 
 
 def add_bonus_row(acc, path):
-    f = open(path, "a", encoding="utf-8")
-    for m, rev in acc.items():
-        b = bonus_for(rev)
-        f.write(f"{m};бонус;{b:.2f}\n")
-    f.close()
+    with open(path, "a", encoding="utf-8") as f:
+        for m, rev in acc.items():
+            b = bonus_for(rev)
+            f.write(f"{m};бонус;{b:.2f}\n")
 
 
 def report_header(title):
     line = "=" * (len(title) + 4)
     return line + "\n" + title + "\n" + line
+
